@@ -1,3 +1,5 @@
+# TODO: Entirely update models
+
 from pydantic import BaseModel, Field
 
 

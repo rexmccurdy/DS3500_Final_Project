@@ -1,3 +1,5 @@
+# TODO: Update to include general columns, not hardcoded
+
 import sqlite3
 from pathlib import Path
 

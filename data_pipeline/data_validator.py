@@ -1,4 +1,5 @@
-# src/data_validator.py
+# TODO: automatically assign a column as numeric or not
+
 import logging
 import pandas as pd
 
@@ -12,6 +13,7 @@ def validate_dataframe(df, required_columns, numeric_columns):
     required_columns: a list of column names that must exist.
     numeric_columns: a list of column names whose values should be numeric.
     """
+
     original_rows = len(df)
     for col in required_columns:
         if col not in df.columns:

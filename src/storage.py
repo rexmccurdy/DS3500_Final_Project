@@ -1,3 +1,6 @@
+# TODO: Update to a general storage and instead of hard coded columns make then csv based
+# TODO: Change the actual functions of the class to fit with our project
+
 import logging
 import sqlite3
 

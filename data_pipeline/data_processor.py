@@ -1,3 +1,6 @@
+# TODO: Change missing values to 0 instead of dropping them if in a numerical column
+
+
 import logging
 import pandas as pd
 
