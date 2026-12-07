@@ -13,20 +13,20 @@ def remove_duplicates(df):
     return df
 
 
-def handle_missing(df, axis="rows"):
+def handle_missing(df, replacement="zero"):
     """Drop rows or columns containing missing values."""
     
-    if axis == "rows":
+    if replacement == "zero":
         length = len(df)
-        df = df.dropna()
+        df = df.fillna(0)
         length_after = len(df)
-    elif axis == "columns":
+    elif replacement == "drop":
         length = len(df.columns)
-        df = df.dropna(axis=1)
+        df = df.dropna()
         length_after = len(df.columns)
     else:
-        raise ValueError(f"Axis unsupported: {axis}")
-    logger.debug(f"Dropped {length - length_after} {axis} with missing values")
+        raise ValueError(f"Replacement method unsupported: {replacement}")
+    logger.debug(f"Updated {length - length_after} rows with missing values using {replacement} method")
     return df
 
 
@@ -74,8 +74,8 @@ def process_data(df, config):
         df = remove_duplicates(df)
 
     if processing.get("missing", {}).get("enabled"):
-        ax = processing.get("missing", {}).get("axis")
-        df = handle_missing(df, ax)
+        method = processing.get("missing", {}).get("method")
+        df = handle_missing(df, method)
 
 
     if processing.get("outliers", {}).get("enabled"):

@@ -13,3 +13,10 @@ update caching after we figure out what endpoints will be
 exporting a cleaned up verison of the csv that only has key data or presents data differently
 
 
+# more in depth:
+
+in main.py:
+
+/upload has to be the first thing done, it initializes the databse otherwise the database is empty * maybe the database can be initialized earlier on a blank dataset and it gets rewritten with the new one?
+
+solution - initialize an empty dataset at th
