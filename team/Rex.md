@@ -8,6 +8,8 @@ show graphs grouped by food type which include revenue or profit and find most p
 
 update caching after we figure out what endpoints will be
 
+implement data processing into main.py
+
 # Potential features
 
 exporting a cleaned up verison of the csv that only has key data or presents data differently

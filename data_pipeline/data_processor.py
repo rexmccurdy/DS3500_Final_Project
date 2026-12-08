@@ -1,6 +1,3 @@
-# TODO: Change missing values to 0 instead of dropping them if in a numerical column
-
-
 import logging
 import pandas as pd
 
@@ -85,6 +82,11 @@ def process_data(df, config):
         threshold = processing.get("outliers", {}).get("threshold")
 
         df = remove_outliers(df, cols, method, threshold)
+
+    
+    df = df.reset_index(drop=True)
+    if "id" not in df.columns:
+        df.insert(0, "id", range(1, len(df) + 1))
 
     return df
 
