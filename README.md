@@ -39,5 +39,5 @@ GET responses are cached (fakeredis, 90 s TTL). The key contains the endpoint an
 | Member | Feature | Tests |
 | --- | --- | --- |
 | Rex | Data pipeline: validation, cleaning, `/process` | _fill in_ |
-| _name_ | Filtered analysis API endpoints and parameterized cache (`main.py`, `src/storage.py`, `src/cache.py`) | `tests/test_api.py`, `tests/test_storage.py` |
-| _name_ | Streamlit dashboard | _fill in_ |
+| Bidisha | Filtered analysis API endpoints and parameterized cache (`main.py`, `src/storage.py`, `src/cache.py`) | `tests/test_api.py`, `tests/test_storage.py` |
+| Dayeon | Streamlit dashboard | _fill in_ |
