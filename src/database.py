@@ -11,16 +11,28 @@ def get_connection(db_path):
     return connection
 
 
-
 def initialize_database(db_path):
-    """Create the movie table if it does not exist."""
+    """Create an empty sales table so queries work before any upload.
+
+    Storage.save() later replaces this table with one whose columns come
+    from the uploaded CSV.
+    """
     connection = get_connection(db_path)
-    sql_statement = """
+    try:
+        connection.execute(
+            """
             CREATE TABLE IF NOT EXISTS finances (
                 id INTEGER PRIMARY KEY,
-                month TEXT
-                )
+                date TEXT,
+                product TEXT,
+                category TEXT,
+                units_sold INTEGER,
+                unit_price REAL,
+                revenue REAL,
+                cost REAL
+            )
             """
-    connection.execute(sql_statement)
-    connection.commit()
-    connection.close()
+        )
+        connection.commit()
+    finally:
+        connection.close()

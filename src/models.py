@@ -1,5 +1,3 @@
-# TODO: Entirely update models
-
 from pydantic import BaseModel, Field
 
 
@@ -40,20 +38,68 @@ class ProcessConfig(BaseModel):
     processing: ProcessingSettings = Field(default_factory=ProcessingSettings)
 
 class ProcessingReport(BaseModel):
-    id: int
     validation_rows_removed: int
-    cleaning_report: dict[str, int]
+    cleaning_report: dict
 
-class MovieUploadInfo(BaseModel):
+
+class UploadInfo(BaseModel):
     filename: str
     rows: int
     columns: int
     column_names: list[str]
 
-class MovieDataResponse(BaseModel):
+
+class DataResponse(BaseModel):
     data: list[dict]
     total_rows: int
 
-class MovieProcessingReport(BaseModel):
-    validation_rows_removed: int
-    cleaning_report: dict
+
+class FilterOptions(BaseModel):
+    categories: list[str]
+    products: list[str]
+    min_month: str | None
+    max_month: str | None
+
+
+class SalesRow(BaseModel):
+    id: int
+    month: str
+    product: str
+    category: str
+    units_sold: float
+    unit_price: float
+    revenue: float
+    cost: float
+
+
+class SummaryResponse(BaseModel):
+    records: int
+    total_revenue: float
+    total_cost: float
+    total_profit: float
+    profit_margin_pct: float
+    total_units: int
+
+
+class CategoryRow(BaseModel):
+    category: str
+    revenue: float
+    cost: float
+    profit: float
+    units_sold: float
+
+
+class MonthlyRow(BaseModel):
+    month: str
+    revenue: float
+    cost: float
+    profit: float
+    units_sold: int
+    rolling_revenue: float
+    rolling_profit: float
+
+
+class ProductRow(BaseModel):
+    product: str
+    category: str
+    value: float
