@@ -1,5 +1,3 @@
-#TODO: Will probably need to update caching entirely to reflect what we are calling for in the project
-
 import json
 import logging
 
@@ -7,31 +5,43 @@ import fakeredis
 
 logger = logging.getLogger(__name__)
 
+TTL_SECONDS = 90
 
-class MovieCache:
+
+class DataCache:
     def __init__(self):
         self.client = fakeredis.FakeRedis(decode_responses=True)
 
-    def make_key(self, limit):
-        return f"movies:limit:{limit}"
+    def make_key(self, endpoint, params):
+        """Key = endpoint + every parameter that affects the result.
 
-    def get(self, limit):
-        """Return the cached response dictionary, or None."""
-        key = self.make_key(limit)
+        Lists are sorted and empty/None values dropped so equivalent requests
+        share one key (category=[Tea, Coffee] == [Coffee, Tea]).
+        """
+        clean = {}
+        for name, value in params.items():
+            if value is None or value == []:
+                continue
+            clean[name] = sorted(value) if isinstance(value, (list, tuple)) else value
+        return f"data:{endpoint}:{json.dumps(clean, sort_keys=True)}"
+
+    def get(self, endpoint, params):
+        """Return the cached response (dict or list), or None on a miss."""
+        key = self.make_key(endpoint, params)
         value = self.client.get(key)
         if value is None:
             logger.debug(f"Cache MISS: {key}")
             return None
         logger.debug(f"Cache HIT: {key}")
         return json.loads(value)
-        
-    def set(self, limit, response):
-        """Cache the response dictionary for 90 seconds."""
-        key = self.make_key(limit)
-        self.client.set(key, json.dumps(response), ex=90)
+
+    def set(self, endpoint, params, response):
+        """Cache a JSON-serializable response for TTL_SECONDS."""
+        key = self.make_key(endpoint, params)
+        self.client.set(key, json.dumps(response), ex=TTL_SECONDS)
         logger.debug(f"Cached result: {key}")
 
     def invalidate(self):
-        """Remove all cached movie retrievals."""
+        """Clear every cached response (called after the data changes)."""
         self.client.flushdb()
-        logger.debug(f"Invalidated cache")
+        logger.debug("Invalidated cache")

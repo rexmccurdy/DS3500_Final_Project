@@ -1,23 +1,43 @@
-# MP3 Persistent Storage and Caching
+# Business Sales Analytics
 
-This API gives the user an interface where they can upload, view, and process movie dataset using the pipeline created in MP1 and a given configuration. Movie data will be saved in a SQL database and caching will be used to minimize queries.
+Lets a business owner upload monthly product sales (revenue, cost, units), clean them with the data pipeline, and explore them in a Streamlit dashboard backed by a FastAPI server, SQLite storage and a response cache.
 
-## Description
+## Run
 
-This program uses uvicorn and FastAPI to run the API application and connect endpoints.
+```bash
+python -m pip install -r requirements.txt
+python -m uvicorn main:app --reload        # API -> http://127.0.0.1:8000/docs
+python -m streamlit run streamlit_app.py   # UI  -> http://localhost:8501
+python -m pytest -v                        # tests, from the repo root
+```
 
-The user can get the health of the program, upload and store a .csv movie data set, retrieve stored datasets, and process a dataset based on a given configuration (json format). The processing behind the data is done by the previously established mp1 pipeline.
+Sample data: `fixtures/monthly_product_sales_5yr.csv`. Required columns: `date` (YYYY-MM; `month` is accepted as an alias), `product`, `category`, `units_sold`, `unit_price`, `revenue`, `cost`.
 
-This data will be stored in a database, persisting across sessions. Recent queries in /movies will be cached for 90 seconds, minimizing the workload of repeated queries.
+## API
 
-## Use
+| Endpoint | Description |
+| --- | --- |
+| `GET /health` | Status check |
+| `POST /upload` | Validate columns and replace stored data from a CSV (clears cache) |
+| `POST /process` | Clean stored data with the data pipeline and save it (clears cache) |
+| `GET /data` | All stored rows (`limit`) with `total_rows` |
+| `GET /filters/options` | Categories, products, month range |
+| `GET /sales` | Rows matching filters (`limit`) |
+| `GET /analysis/summary` | Revenue, cost, profit, margin, units |
+| `GET /analysis/categories` | Revenue/cost/profit per category |
+| `GET /analysis/monthly?window=3` | Monthly trend with rolling averages |
+| `GET /analysis/top-products?n=5&metric=revenue` | Top products by `revenue`, `profit` or `units_sold` |
 
-Packages used are listed in requirements.txt.
+Shared optional filters on `/sales` and `/analysis/*`: `start_month`, `end_month` (inclusive, YYYY-MM), repeatable `category` and `product`. Reversed range -> 400; malformed parameters -> 422; no matches -> 200 with an empty result.
 
-To launch the application run:
+## Caching
 
->python -m uvicorn main:app --reload
+GET responses are cached (fakeredis, 90 s TTL). The key contains the endpoint and every parameter that affects the result (filters, `limit`, `window`, `n`, `metric`); list filters are sorted so equivalent requests share a key. `POST /upload` and `POST /process` change the data, so they clear the whole cache; otherwise entries expire after the TTL.
 
-and then go to http://127.0.0.1:8000/docs to try out the functions.
+## Features by team member
 
-Upload a file at "/upload" to update the database, then view at "/movies" or "/movies/search". "/movies/process" can be used to process all movies in the database simultaneously.
+| Member | Feature | Tests |
+| --- | --- | --- |
+| Rex | Data pipeline: validation, cleaning, `/process` | _fill in_ |
+| _name_ | Filtered analysis API endpoints and parameterized cache (`main.py`, `src/storage.py`, `src/cache.py`) | `tests/test_api.py`, `tests/test_storage.py` |
+| _name_ | Streamlit dashboard | _fill in_ |
