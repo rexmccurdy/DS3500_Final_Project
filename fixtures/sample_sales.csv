@@ -1,0 +1,7 @@
+date,product,category,units_sold,unit_price,revenue,cost
+2024-01,Latte,Coffee,100,4.50,450.00,200.00
+2024-01,Croissant,Bakery,50,3.75,187.50,80.00
+2024-02,Latte,Coffee,120,4.50,540.00,240.00
+2024-02,Matcha Latte,Tea,40,5.50,220.00,90.00
+2024-03,Latte,Coffee,110,4.50,495.00,220.00
+2024-03,Croissant,Bakery,60,3.75,225.00,95.00
