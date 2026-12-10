@@ -5,7 +5,6 @@ import logging
 import sqlite3
 
 import pandas as pd
-from streamlit import connection
 
 from .database import get_connection, initialize_database
 
@@ -40,9 +39,7 @@ class Storage:
         """Return finance records as a DataFrame, ordered by id."""
         connection = get_connection(self.db_path)
         try:
-            sql_statement = "SELECT * FROM finances ORDER BY id"
-            rows = connection.execute(sql_statement).fetchall()
-            return pd.DataFrame(rows, columns=[description[0] for description in connection.description])
+            return pd.read_sql_query("SELECT * FROM finances", connection)
         finally:
             connection.close()
 

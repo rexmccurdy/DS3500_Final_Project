@@ -5,20 +5,15 @@ from pathlib import Path
 import pandas as pd
 from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from src import (
-    DatasetInfo, 
-    MovieStorage, 
-    HealthResponse, 
-    ProcessConfig, 
-    MovieStorage,
+    Storage,
+    HealthResponse,
+    ProcessConfig,
     MovieUploadInfo,
-    MovieDataResponse,
     MovieProcessingReport,
-    ProcessingReport,
     MovieCache,
-    setup_logging, 
+    setup_logging,
     log_requests
 )
-from src.storage import MOVIE_COLUMNS
 from data_pipeline import create_cleaning_report, process_data, validate_dataframe
 
 
@@ -27,7 +22,7 @@ logger = logging.getLogger(__name__)
 
 app = FastAPI(title="Data Processing API", version="1.0.0")
 app.middleware("http")(log_requests)
-storage = MovieStorage()
+storage = Storage()
 cache = MovieCache()
 
 @app.get("/health", response_model=HealthResponse)
@@ -47,10 +42,8 @@ async def upload_movies(file: UploadFile = File(...)):
         logger.warning(f"Failed to read CSV file: {file.filename}")
         raise HTTPException(status_code=400, detail="Invalid CSV file")
 
-    if set(df.columns) != set(MOVIE_COLUMNS) or df.empty:
-        raise HTTPException(status_code=400, detail="Columns do not match or no data is present")
-
-    df = df[MOVIE_COLUMNS]
+    if df.empty:
+        raise HTTPException(status_code=400, detail="CSV contains no data")
 
     storage.save(df)
     cache.invalidate()
@@ -66,16 +59,17 @@ async def upload_movies(file: UploadFile = File(...)):
 
     
 
-@app.get("/movies")
-def get_dataset(limit: int = Query(default=100, ge=1)):
+@app.get("/data")
+def get_dataset(limit: int = Query(default=100_000, ge=1)):
 
     cached = cache.get(limit)
     if cached is not None:
         logger.info(f"Cache HIT, limit: {limit}")
         return cached
     df = storage.get()
-    df.insert(0, "id", range(1, len(df) + 1))
-    
+    if "id" not in df.columns:
+        df.insert(0, "id", range(1, len(df) + 1))
+
     records = json.loads(df.head(limit).to_json(orient="records"))
     response = {"data": records, "total_rows": len(df)}
     cache.set(limit, response)
@@ -100,23 +94,19 @@ def query_movies(
 
 
 @app.post(
-    "/movies/process",
+    "/process",
     response_model=MovieProcessingReport
 )
-def process_movies(config: ProcessConfig):
+def process_dataset(config: ProcessConfig):
     df = storage.get()
     if df.empty:
         raise HTTPException(status_code=404, detail="Dataset not found.")
 
     config_dict = config.model_dump()
-    for col in config_dict["validation"]["required_columns"]:
-        if col not in df.columns:
-            raise HTTPException(status_code=400, detail=f"Missing required column: {col}")
 
     try:
         pre_validation = df.copy()
-        validation = config_dict["validation"]
-        df = validate_dataframe(df, required_columns=validation["required_columns"], numeric_columns=validation["numeric_columns"])     
+        df, numeric_columns = validate_dataframe(df)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     post_validation = df.copy()
