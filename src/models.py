@@ -1,3 +1,5 @@
+# TODO: Entirely update models
+
 from pydantic import BaseModel, Field
 
 
@@ -20,7 +22,7 @@ class ValidationSettings(BaseModel):
 
 class MissingSettings(BaseModel):
     enabled: bool = True
-    axis: str = "rows"
+    method: str = "zero"
 
 class OutlierSettings(BaseModel):
     enabled: bool = False

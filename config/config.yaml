@@ -1,0 +1,17 @@
+processing:
+  remove_duplicates: true
+
+  missing:
+    enabled: true
+    method: "rows"
+
+  outliers:
+    enabled: true
+    columns:
+      - rating
+    method: "zscore"
+    threshold: 3
+
+validation:
+  required_columns: [month,product,category,units_sold,unit_price,revenue,cost]
+  numeric_columns: [units_sold, unit_price, revenue, cost]

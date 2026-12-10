@@ -3,6 +3,8 @@ import pandas as pd
 import requests
 import plotly.express as px
 
+API_URL = "http://127.0.0.1:8000"
+
 st.set_page_config(
     page_title="Business Sales Analytics",
     layout="wide"
@@ -18,23 +20,16 @@ uploaded_file = st.file_uploader(
 
 if uploaded_file is not None:
     try:
-        df = pd.read_csv(uploaded_file)
-    except Exception as e:
-        st.error(f"Unable to read CSV file: {e}")
-        st.stop()
-
-    required_columns = [
-        "date", "product", "category",
-        "units_sold", "unit_price", "revenue", "cost"
-    ]
-
-    missing_columns = [
-        col for col in required_columns
-        if col not in df.columns
-    ]
-
-    if missing_columns:
-        st.error(f"Missing columns: {', '.join(missing_columns)}")
+        requests.post(
+            f"{API_URL}/upload",
+            files={"file": (uploaded_file.name, uploaded_file.getvalue(), "text/csv")}
+        ).raise_for_status()
+        requests.post(f"{API_URL}/process", json={}).raise_for_status()
+        response = requests.get(f"{API_URL}/data", params={"limit": 1000000})
+        response.raise_for_status()
+        df = pd.DataFrame(response.json()["data"])
+    except requests.RequestException as e:
+        st.error(f"API request failed: {e}")
         st.stop()
 
     if df.empty:

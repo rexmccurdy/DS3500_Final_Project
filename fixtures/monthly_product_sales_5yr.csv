@@ -1,4 +1,4 @@
-month,product,category,units_sold,unit_price,revenue,cost
+date,product,category,units_sold,unit_price,revenue,cost
 2021-01,Latte,Coffee,1291,4.50,5809.50,2332.13
 2021-01,Iced Latte,Coffee,805,5.00,4025.00,1486.18
 2021-01,Americano,Coffee,1772,3.50,6202.00,2315.68

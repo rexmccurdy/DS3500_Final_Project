@@ -1,3 +1,5 @@
+# TODO: We could possible use this to export some kind of cleaned up data
+
 import logging
 from pathlib import Path
 

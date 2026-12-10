@@ -16,13 +16,10 @@ def initialize_database(db_path):
     """Create the movie table if it does not exist."""
     connection = get_connection(db_path)
     sql_statement = """
-            CREATE TABLE IF NOT EXISTS movies (
+            CREATE TABLE IF NOT EXISTS finances (
                 id INTEGER PRIMARY KEY,
-                title TEXT,
-                release_year TEXT,
-                rating REAL,
-                genre TEXT
-            )
+                month TEXT
+                )
             """
     connection.execute(sql_statement)
     connection.commit()
