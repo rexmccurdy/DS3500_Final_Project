@@ -86,7 +86,10 @@ def health_check():
 
 
 @app.post("/upload", response_model=UploadInfo)
-async def upload_data(file: UploadFile = File(...)):
+async def upload_data(
+    file: UploadFile = File(...),
+    strict: bool = Query(default=True, description="Reject files missing the required sales columns"),
+):
     """Replace stored sales data with an uploaded CSV."""
     if Path(file.filename or "").suffix.lower() != ".csv":
         raise HTTPException(status_code=400, detail="Only CSV files are supported")
@@ -100,7 +103,8 @@ async def upload_data(file: UploadFile = File(...)):
 
     if df.empty:
         raise HTTPException(status_code=400, detail="CSV contains no data")
-    df = check_sales_columns(df)
+    if strict:
+        df = check_sales_columns(df)
 
     try:
         storage.save(df)

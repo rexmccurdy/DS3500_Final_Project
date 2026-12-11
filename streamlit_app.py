@@ -3,8 +3,15 @@ import pandas as pd
 import requests
 import plotly.express as px
 import hashlib
+import io
+import json
 
 API_URL = "http://127.0.0.1:8000"
+
+REQUIRED_COLUMNS = [
+    "date", "product", "category", "units_sold", "unit_price", "revenue", "cost"
+]
+NUMERIC_COLUMNS = ["units_sold", "unit_price", "revenue", "cost"]
 
 st.set_page_config(page_title="Business Sales Analytics", layout="wide")
 
@@ -26,26 +33,141 @@ if uploaded_file is None:
     st.info("Upload a CSV file to get started.")
     st.stop()
 
+file_bytes = uploaded_file.getvalue()
+file_id = hashlib.sha256(file_bytes).hexdigest()
+
 try:
-    file_id = hashlib.sha256(uploaded_file.getvalue()).hexdigest()
+    raw_df = pd.read_csv(io.BytesIO(file_bytes))
+except Exception as e:
+    st.error(f"Unable to read CSV file: {e}")
+    st.stop()
+
+if raw_df.empty:
+    st.warning("The uploaded dataset is empty.")
+    st.stop()
+
+# ---- Column mapping: runs before upload so the API receives the names it needs
+# (the API also accepts "month" in place of "date")
+unmapped = [
+    col for col in REQUIRED_COLUMNS
+    if col not in raw_df.columns and not (col == "date" and "month" in raw_df.columns)
+]
+
+# A new file resets the mapping: nothing to ask if every column is present
+if st.session_state.get("mapping_file") != file_id:
+    st.session_state["mapping_file"] = file_id
+    st.session_state["mapping"] = None if unmapped else {}
+
+if st.session_state["mapping"] is None:
+    st.subheader("Match Your Columns")
+    st.write(
+        "Some columns this dashboard needs were not found. "
+        "Pick the matching column from your data for each one."
+    )
+
+    st.caption("First 5 rows of your data:")
+    st.dataframe(raw_df.head(5))
+
+    usable = list(raw_df.columns)
+    numeric = raw_df.select_dtypes("number").columns.tolist()
+
+    with st.form("column_mapping"):
+        choices = {
+            col: st.selectbox(
+                f"Which column is '{col}'?",
+                numeric if col in NUMERIC_COLUMNS else usable,
+                index=None,
+                placeholder="Select a column"
+            )
+            for col in unmapped
+        }
+        submitted = st.form_submit_button("Continue")
+
+    if submitted:
+        if None in choices.values():
+            st.error("Please pick a column for every field.")
+        else:
+            st.session_state["mapping"] = choices
+            st.rerun()
+    st.stop()
+
+for required, chosen in st.session_state["mapping"].items():
+    raw_df[required] = raw_df[chosen]
+
+payload = (
+    raw_df.to_csv(index=False).encode()
+    if st.session_state["mapping"] else file_bytes
+)
+
+# ---- Data processing options (sent to the API's /process endpoint)
+st.sidebar.header("Data Processing Options")
+
+remove_duplicates = st.sidebar.checkbox("Remove duplicate rows", value=True)
+
+missing_choice = st.sidebar.selectbox(
+    "Missing values",
+    ["Fill with 0", "Drop rows"]
+)
+
+remove_outliers = st.sidebar.checkbox("Remove outliers", value=False)
+outlier_columns, outlier_method, outlier_threshold = [], "iqr", 1.5
+
+if remove_outliers:
+    outlier_columns = st.sidebar.multiselect(
+        "Columns to check for outliers",
+        options=raw_df.select_dtypes("number").columns.tolist(),
+        help="Only numeric columns can be checked."
+    )
+    outlier_method = st.sidebar.selectbox("Outlier method", ["iqr", "zscore"])
+    outlier_threshold = st.sidebar.number_input(
+        "Outlier threshold",
+        min_value=0.1,
+        value=1.5,
+        step=0.1,
+        help="Typical values: 1.5 for IQR, 3 for z-score"
+    )
+
+process_config = {
+    "processing": {
+        "remove_duplicates": remove_duplicates,
+        "missing": {
+            "enabled": True,
+            "method": "drop" if missing_choice == "Drop rows" else "zero"
+        },
+        "outliers": {
+            "enabled": remove_outliers and bool(outlier_columns),
+            "columns": outlier_columns,
+            "method": outlier_method,
+            "threshold": outlier_threshold
+        }
+    }
+}
+
+# Reprocess whenever the file, the column mapping or a processing option changes
+run_key = file_id + json.dumps(
+    [st.session_state["mapping"], process_config], sort_keys=True
+)
+run_id = hashlib.sha256(run_key.encode()).hexdigest()[:12]
+
+try:
     reload_data = st.button("Reload Dataset")
 
-    if st.session_state.get("file_id") != file_id or reload_data:
+    if st.session_state.get("run_key") != run_key or reload_data:
         requests.post(
             f"{API_URL}/upload",
             files={"file": (
                 uploaded_file.name,
-                uploaded_file.getvalue(),
+                payload,
                 "text/csv"
             )},
             timeout=60
         ).raise_for_status()
 
         requests.post(
-            f"{API_URL}/process", json={}, timeout=60
+            f"{API_URL}/process", json=process_config, timeout=60
         ).raise_for_status()
 
-        st.session_state["file_id"] = file_id
+        st.session_state["run_key"] = run_key
 
     options = get_api("/filters/options")
 
@@ -63,12 +185,12 @@ st.sidebar.header("Dashboard Filters")
 
 selected_categories = st.sidebar.multiselect(
     "Select Categories", options["categories"],
-    default=options["categories"], key=f"categories_{file_id}"
+    default=options["categories"], key=f"categories_{run_id}"
 )
 
 selected_products = st.sidebar.multiselect(
     "Select Products", options["products"],
-    default=options["products"], key=f"products_{file_id}"
+    default=options["products"], key=f"products_{run_id}"
 )
 
 min_date = pd.to_datetime(options["min_month"]).date()
@@ -76,7 +198,7 @@ max_date = pd.to_datetime(options["max_month"]).date()
 
 date_range = st.sidebar.date_input(
     "Select Month Range", value=(min_date, max_date),
-    min_value=min_date, max_value=max_date, key=f"dates_{file_id}"
+    min_value=min_date, max_value=max_date, key=f"dates_{run_id}"
 )
 
 rolling_window = st.sidebar.slider("Rolling Average (Months)", 1, 12, 3)
