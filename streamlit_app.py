@@ -2,167 +2,305 @@ import streamlit as st
 import pandas as pd
 import requests
 import plotly.express as px
+import hashlib
 
 API_URL = "http://127.0.0.1:8000"
 
-st.set_page_config(
-    page_title="Business Sales Analytics",
-    layout="wide"
-)
+st.set_page_config(page_title="Business Sales Analytics", layout="wide")
+
+
+def get_api(endpoint, params=None):
+    response = requests.get(
+        f"{API_URL}{endpoint}", params=params, timeout=30
+    )
+    response.raise_for_status()
+    return response.json()
+
 
 st.title("Business Sales Analytics")
 st.write("Upload and explore your business sales data.")
 
-uploaded_file = st.file_uploader(
-    "Upload a CSV file",
-    type=["csv"]
-)
+uploaded_file = st.file_uploader("Upload a CSV file", type=["csv"])
 
-if uploaded_file is not None:
-    try:
+if uploaded_file is None:
+    st.info("Upload a CSV file to get started.")
+    st.stop()
+
+try:
+    file_id = hashlib.sha256(uploaded_file.getvalue()).hexdigest()
+    reload_data = st.button("Reload Dataset")
+
+    if st.session_state.get("file_id") != file_id or reload_data:
         requests.post(
             f"{API_URL}/upload",
-            files={"file": (uploaded_file.name, uploaded_file.getvalue(), "text/csv")}
+            files={"file": (
+                uploaded_file.name,
+                uploaded_file.getvalue(),
+                "text/csv"
+            )},
+            timeout=60
         ).raise_for_status()
-        requests.post(f"{API_URL}/process", json={}).raise_for_status()
-        response = requests.get(f"{API_URL}/data", params={"limit": 1000000})
-        response.raise_for_status()
-        df = pd.DataFrame(response.json()["data"])
-    except requests.RequestException as e:
-        st.error(f"API request failed: {e}")
-        st.stop()
 
-    if df.empty:
-        st.warning("The uploaded dataset is empty.")
-        st.stop()
+        requests.post(
+            f"{API_URL}/process", json={}, timeout=60
+        ).raise_for_status()
 
-    df["date"] = pd.to_datetime(df["date"])
+        st.session_state["file_id"] = file_id
 
-    st.sidebar.header("Dashboard Filters")
+    options = get_api("/filters/options")
 
-    selected_categories = st.sidebar.multiselect(
-        "Select Categories",
-        options=sorted(df["category"].unique()),
-        default=sorted(df["category"].unique())
-    )
+except requests.RequestException as e:
+    st.error(f"API request failed: {e}")
+    st.stop()
 
-    selected_products = st.sidebar.multiselect(
-        "Select Products",
-        options=sorted(df["product"].unique()),
-        default=sorted(df["product"].unique())
-    )
+if not options["min_month"] or not options["max_month"]:
+    st.warning("The dataset is empty.")
+    st.stop()
 
-    date_range = st.sidebar.date_input(
-        "Select Date Range",
-        value=(df["date"].min().date(),
-               df["date"].max().date())
-    )
+st.success("File uploaded successfully!")
 
-    df = df[
-        df["category"].isin(selected_categories)
-        & df["product"].isin(selected_products)
-    ]
+st.sidebar.header("Dashboard Filters")
 
-    if len(date_range) == 2:
-        df = df[
-            (df["date"].dt.date >= date_range[0])
-            & (df["date"].dt.date <= date_range[1])
-        ]
+selected_categories = st.sidebar.multiselect(
+    "Select Categories", options["categories"],
+    default=options["categories"], key=f"categories_{file_id}"
+)
 
-    if df.empty:
-        st.warning("No data matches your selected filters.")
-        st.stop()
-    st.success("File uploaded successfully!")
+selected_products = st.sidebar.multiselect(
+    "Select Products", options["products"],
+    default=options["products"], key=f"products_{file_id}"
+)
 
-    st.subheader("Business Performance Overview")
+min_date = pd.to_datetime(options["min_month"]).date()
+max_date = pd.to_datetime(options["max_month"]).date()
 
-    total_revenue = df["revenue"].sum()
-    total_cost = df["cost"].sum()
-    total_profit = total_revenue - total_cost
-    total_units = df["units_sold"].sum()
+date_range = st.sidebar.date_input(
+    "Select Month Range", value=(min_date, max_date),
+    min_value=min_date, max_value=max_date, key=f"dates_{file_id}"
+)
 
-    col1, col2, col3, col4 = st.columns(4)
+rolling_window = st.sidebar.slider("Rolling Average (Months)", 1, 12, 3)
 
-    col1.metric("Total Revenue", f"${total_revenue:,.2f}")
-    col2.metric("Total Cost", f"${total_cost:,.2f}")
-    col3.metric("Total Profit", f"${total_profit:,.2f}")
-    col4.metric("Units Sold", f"{total_units:,}")
+ranking_metric = st.sidebar.selectbox(
+    "Rank Products By", ["revenue", "profit", "units_sold"]
+)
 
-    st.subheader("Revenue by Category")
+top_n = st.sidebar.slider("Number of Top Products", 1, 20, 5)
 
-    category_revenue = df.groupby(
-        "category", as_index=False
-    )["revenue"].sum()
+if len(date_range) != 2:
+    st.warning("Please select a complete date range.")
+    st.stop()
 
+if not selected_categories or not selected_products:
+    st.warning("Please select categories and products.")
+    st.stop()
+
+params = {
+    "category": selected_categories,
+    "product": selected_products,
+    "start_month": date_range[0].strftime("%Y-%m"),
+    "end_month": date_range[1].strftime("%Y-%m")
+}
+
+try:
+    summary = get_api("/analysis/summary", params)
+    category_data = pd.DataFrame(get_api("/analysis/categories", params))
+
+    monthly_data = pd.DataFrame(get_api(
+        "/analysis/monthly", {**params, "window": rolling_window}
+    ))
+
+    top_products = pd.DataFrame(get_api(
+        "/analysis/top-products",
+        {**params, "n": top_n, "metric": ranking_metric}
+    ))
+
+    sales_data = pd.DataFrame(get_api(
+        "/sales", {**params, "limit": 1000}
+    ))
+
+except requests.RequestException as e:
+    st.error(f"API request failed: {e}")
+    st.stop()
+
+if summary["records"] == 0:
+    st.warning("No data matches your selected filters.")
+    st.stop()
+
+st.subheader("Business Performance Overview")
+
+col1, col2, col3, col4, col5 = st.columns(5)
+
+col1.metric("Total Revenue", f"${summary['total_revenue']:,.2f}")
+col2.metric("Total Cost", f"${summary['total_cost']:,.2f}")
+col3.metric("Total Profit", f"${summary['total_profit']:,.2f}")
+col4.metric("Units Sold", f"{summary['total_units']:,}")
+col5.metric("Profit Margin", f"{summary['profit_margin_pct']:.2f}%")
+
+st.subheader("Revenue by Category")
+
+if not category_data.empty:
     fig = px.pie(
-        category_revenue,
-        names="category",
-        values="revenue",
-        hole=0.4
+        category_data, names="category", values="revenue", hole=0.4
     )
+    st.plotly_chart(fig, key="category_chart")
 
-    st.plotly_chart(fig)
-    st.subheader("Monthly Financial Trends")
+st.subheader("Monthly Financial Trends")
 
-    df["month"] = df["date"].dt.strftime("%Y-%m")
-    df["profit"] = df["revenue"] - df["cost"]
-
-    monthly_data = df.groupby(
-        "month", as_index=False
-    )[["revenue", "profit"]].sum()
+if not monthly_data.empty:
+    monthly_data = monthly_data.sort_values("month")
 
     fig = px.line(
-        monthly_data,
-        x="month",
-        y=["revenue", "profit"],
-        markers=True,
-        title="Monthly Revenue and Profit",
+        monthly_data, x="month", y=["revenue", "profit"],
+        markers=True, title="Monthly Revenue and Profit",
         labels={"value": "Amount ($)", "month": "Month"}
     )
+    st.plotly_chart(fig, key="monthly_chart")
 
-    st.plotly_chart(fig)
+    fig = px.line(
+        monthly_data, x="month",
+        y=["rolling_revenue", "rolling_profit"],
+        title=f"{rolling_window}-Month Rolling Average",
+        labels={"value": "Amount ($)", "month": "Month"}
+    )
+    st.plotly_chart(fig, key="rolling_chart")
 
-    st.subheader("Top 5 Products by Revenue")
+metric_label = ranking_metric.replace("_", " ").title()
 
-    top_products = df.groupby(
-        "product", as_index=False
-    )["revenue"].sum()
+st.subheader(f"Top {top_n} Products by {metric_label}")
 
-    top_products = top_products.nlargest(5, "revenue")
-
+if not top_products.empty:
     fig = px.bar(
-        top_products,
-        x="product",
-        y="revenue",
-        color="product",
-        title="Top 5 Revenue-Generating Products"
+        top_products, x="product", y="value", color="product",
+        labels={"value": metric_label}
     )
+    st.plotly_chart(fig, key="products_chart")
 
-    st.plotly_chart(fig)
+st.divider()
+st.subheader("Ask a Question About Your Data")
 
-    st.divider()
-    st.subheader("Ask a Question About Your Data")
+st.caption(
+    "Ask one of the supported business questions below. "
+    "Answers use your selected dashboard filters."
+)
 
-    question = st.text_input(
-        "Enter your business question",
-        placeholder="Which product generated the most revenue?"
-    )
+question = st.text_input(
+    "Enter your business question",
+    placeholder="Which product generated the most revenue?",
+    key="business_question"
+)
 
-    if st.button("Analyze"):
-        if question.strip():
-            st.info("Backend integration coming soon.")
-        else:
+product_questions = {
+    "which product generated the most revenue": "revenue",
+    "what is the best-selling product": "units_sold",
+    "which product generated the most profit": "profit"
+}
+
+month_questions = {
+    "which month had the highest profit": "profit",
+    "which month had the highest revenue": "revenue"
+}
+
+category_questions = {
+    "which category is the most profitable": "profit",
+    "which category generated the most revenue": "revenue"
+}
+
+summary_questions = {
+    "what is the total revenue": "total_revenue",
+    "what is the total profit": "total_profit",
+    "what is the total cost": "total_cost"
+}
+
+if st.button("Analyze"):
+    q = question.lower().strip().rstrip("?")
+
+    try:
+        if not q:
             st.warning("Please enter a question.")
 
-    st.markdown("**Example questions:**")
-    st.write("- Which product generated the most revenue?")
-    st.write("- Which month had the highest profit?")
-    st.write("- What is the best-selling product?")
-    st.write("- Which category is the most profitable?")
+        elif q in product_questions:
+            metric = product_questions[q]
+            result = get_api(
+                "/analysis/top-products",
+                {**params, "n": 1, "metric": metric}
+            )
 
-    st.divider()
+            if result:
+                best = result[0]
+                value = best["value"]
 
+                if metric == "units_sold":
+                    value = f"{value:,.0f} units"
+                else:
+                    value = f"${value:,.2f}"
 
-    with st.expander("View Sales Dataset"):
-        st.dataframe(df)
-        st.caption(f"Total records: {len(df)}")
+                st.success(
+                    f"{best['product']} ranked first by "
+                    f"{metric.replace('_', ' ')} with {value}."
+                )
+            else:
+                st.warning("No matching products found.")
+
+        elif q in month_questions:
+            metric = month_questions[q]
+
+            if not monthly_data.empty:
+                best = monthly_data.loc[monthly_data[metric].idxmax()]
+                st.success(
+                    f"{best['month']} had the highest "
+                    f"{metric} at ${best[metric]:,.2f}."
+                )
+
+        elif q in category_questions:
+            metric = category_questions[q]
+
+            if not category_data.empty:
+                best = category_data.loc[category_data[metric].idxmax()]
+                st.success(
+                    f"{best['category']} ranked first by "
+                    f"{metric} with ${best[metric]:,.2f}."
+                )
+
+        elif q in summary_questions:
+            metric = summary_questions[q]
+            label = metric.replace("_", " ").capitalize()
+            st.success(f"{label} is ${summary[metric]:,.2f}.")
+
+        elif q == "what is the profit margin":
+            st.success(
+                f"The profit margin is {summary['profit_margin_pct']:.2f}%."
+            )
+
+        else:
+            st.warning(
+                "Question not supported. Please try one of the examples below."
+            )
+
+    except requests.RequestException as e:
+        st.error(f"Analysis failed: {e}")
+
+st.markdown("**Example questions:**")
+
+examples = [
+    "Which product generated the most revenue?",
+    "Which month had the highest profit?",
+    "What is the best-selling product?",
+    "Which category is the most profitable?",
+    "What is the total revenue?",
+    "What is the total profit?",
+    "What is the profit margin?"
+]
+
+for example in examples:
+    st.write(f"- {example}")
+
+st.divider()
+
+with st.expander("View Sales Dataset"):
+    st.dataframe(sales_data)
+    st.caption(
+        f"Showing {len(sales_data):,} of "
+        f"{summary['records']:,} matching records."
+    )
+    
