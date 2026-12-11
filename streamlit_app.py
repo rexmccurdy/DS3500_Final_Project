@@ -21,13 +21,65 @@ uploaded_file = st.file_uploader(
     type=["csv"]
 )
 
+st.sidebar.header("Data Processing Options")
+
+remove_duplicates = st.sidebar.checkbox("Remove duplicate rows", value=True)
+
+missing_choice = st.sidebar.selectbox(
+    "Missing values",
+    ["Fill with 0", "Drop rows", "Leave as is"]
+)
+
+remove_outliers = st.sidebar.checkbox("Remove outliers", value=False)
+outlier_columns, outlier_method, outlier_threshold = [], "iqr", 1.5
+
+if remove_outliers:
+    header_columns = []
+    if uploaded_file is not None:
+        try:
+            header_columns = pd.read_csv(uploaded_file).select_dtypes("number").columns.tolist()
+        except Exception:
+            pass
+        uploaded_file.seek(0)
+
+    outlier_columns = st.sidebar.multiselect(
+        "Columns to check for outliers",
+        options=header_columns,
+        help="Only numeric columns can be checked. Use the column names from your file."
+    )
+    outlier_method = st.sidebar.selectbox("Outlier method", ["iqr", "zscore"])
+    outlier_threshold = st.sidebar.number_input(
+        "Outlier threshold",
+        min_value=0.1,
+        value=1.5,
+        step=0.1,
+        help="Typical values: 1.5 for IQR, 3 for z-score"
+    )
+
+process_config = {
+    "processing": {
+        "remove_duplicates": remove_duplicates,
+        "missing": {
+            "enabled": missing_choice != "Leave as is",
+            "method": "drop" if missing_choice == "Drop rows" else "zero"
+        },
+        "outliers": {
+            "enabled": remove_outliers and bool(outlier_columns),
+            "columns": outlier_columns,
+            "method": outlier_method,
+            "threshold": outlier_threshold
+        }
+    }
+}
+
 if uploaded_file is not None:
     try:
         requests.post(
             f"{API_URL}/upload",
+            params={"strict": "false"},
             files={"file": (uploaded_file.name, uploaded_file.getvalue(), "text/csv")}
         ).raise_for_status()
-        requests.post(f"{API_URL}/process", json={}).raise_for_status()
+        requests.post(f"{API_URL}/process", json=process_config).raise_for_status()
         response = requests.get(f"{API_URL}/data", params={"limit": 1000000})
         response.raise_for_status()
         df = pd.DataFrame(response.json()["data"])
