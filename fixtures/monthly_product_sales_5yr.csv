@@ -1,4 +1,4 @@
-date,product,category,units_sold,unit_price,revenue,cost
+date,product,type,units_sold,unit_price,rev,cost
 2021-01,Latte,Coffee,1291,4.50,5809.50,2332.13
 2021-01,Iced Latte,Coffee,805,5.00,4025.00,1486.18
 2021-01,Americano,Coffee,1772,3.50,6202.00,2315.68
@@ -600,3 +600,15 @@ date,product,category,units_sold,unit_price,revenue,cost
 2025-12,Blueberry Muffin,Bakery,1011,3.50,3538.50,1266.00
 2025-12,Breakfast Sandwich,Food,963,7.25,6981.75,3087.03
 2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+2025-12,Avocado Toast,Food,640,8.25,5280.00,2435.97
+
+
