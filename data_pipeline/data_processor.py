@@ -101,6 +101,6 @@ def create_cleaning_report(df_before, df_after):
 
     report["columns_before"] = len(df_before.columns)
     report["columns_after"] = len(df_after.columns)
-    report["columns_removed"] = len(df_before.columns) - len(df_after.columns)    
+    report["columns_removed"] = len(set(df_before.columns) - set(df_after.columns))
 
     return report

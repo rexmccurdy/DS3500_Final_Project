@@ -69,32 +69,6 @@ class Storage:
             connection.close()
 
 
-    def select_columns(self, columns, limit=5):
-        """Return id plus the requested movie columns, ordered by id."""
-        if not columns:
-            logger.error("Select at least one column")
-            raise ValueError("Select at least one column")
-
-        connection = get_connection(self.db_path)
-        cursor = connection.execute("SELECT * FROM finances LIMIT 0")
-        true_cols = [desc[0] for desc in cursor.description]
-
-        for column in columns:
-            if column not in true_cols:
-                logger.error(f"Unsupported column: {column}")
-                raise ValueError(f"Unsupported column: {column}")
-
-        selected_columns = ", ".join(["id"] + columns)
-        try:
-            sql_statement = f"SELECT {selected_columns} FROM finances ORDER BY id"
-            rows = connection.execute(sql_statement).fetchall()
-            rows = rows[:limit]
-            logger.debug(f"Selected {len(rows)} rows from columns: {selected_columns}")
-            return list(dict(row) for row in rows)
-
-        finally:
-            connection.close()
-
     def count_rows(self):
         """Return the number of stored rows using SQL COUNT(*)."""
         try:
