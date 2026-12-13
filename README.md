@@ -11,7 +11,9 @@ python -m streamlit run streamlit_app.py   # UI  -> http://localhost:8501
 python -m pytest -v                        # tests, from the repo root
 ```
 
-Sample data: `fixtures/monthly_product_sales_5yr.csv`. Required columns: `date` (YYYY-MM; `month` is accepted as an alias), `product`, `category`, `units_sold`, `unit_price`, `revenue`, `cost`.
+Required columns: `date` (YYYY-MM; `month` is accepted as an alias), `product`, `category`, `units_sold`, `unit_price`, `revenue`, `cost`.
+
+Sample data: `fixtures/sample_sales.csv` has the required columns. `fixtures/monthly_product_sales_5yr.csv` is a larger set with deliberately mismatched names and 10 duplicate rows: its `type` column is the `category` and its `rev` column is `revenue`. Match them on the dashboard's "Match Your Columns" step (or rename them before calling `POST /upload`, which rejects files missing required columns).
 
 ## API
 
@@ -30,6 +32,26 @@ Sample data: `fixtures/monthly_product_sales_5yr.csv`. Required columns: `date` 
 
 Shared optional filters on `/sales` and `/analysis/*`: `start_month`, `end_month` (inclusive, YYYY-MM), repeatable `category` and `product`. Reversed range -> 400; malformed parameters -> 422; no matches -> 200 with an empty result.
 
+## Data pipeline
+
+`POST /process` runs the stored data through two stages, then saves the result and clears the cache.
+
+1. **Validation:** a column is numeric when at least 90% of its values parse as numbers. Rows with a non-numeric value in such a column are dropped (counted as `validation_rows_removed`).
+2. **Cleaning:** duplicate removal, missing-value handling and outlier removal, each set in the request body. An `id` column is added if there is none.
+
+Request body (every field optional; `{}` removes duplicates and fills missing values with 0):
+
+| Field | Values |
+| --- | --- |
+| `processing.remove_duplicates` | `true` (default) or `false` |
+| `processing.missing.method` | `zero` (fill with 0, default) or `drop` (drop rows) |
+| `processing.outliers.enabled` | `false` (default) or `true` |
+| `processing.outliers.columns` | numeric columns to check |
+| `processing.outliers.method` | `iqr` (default) or `zscore` |
+| `processing.outliers.threshold` | `1.5` by default; about `3` for `zscore` |
+
+The response holds `validation_rows_removed` and a `cleaning_report` with rows and columns before and after, and how many were removed. No stored data -> 404; unsupported method -> 400.
+
 ## Caching
 
 GET responses are cached (fakeredis, 90 s TTL). The key contains the endpoint and every parameter that affects the result (filters, `limit`, `window`, `n`, `metric`); list filters are sorted so equivalent requests share a key. `POST /upload` and `POST /process` change the data, so they clear the whole cache; otherwise entries expire after the TTL.
@@ -38,6 +60,6 @@ GET responses are cached (fakeredis, 90 s TTL). The key contains the endpoint an
 
 | Member | Feature | Tests |
 | --- | --- | --- |
-| Rex | Data pipeline: validation, cleaning, `/process` | _fill in_ |
+| Rex | Data pipeline: validation, cleaning, `/process` endpoint, streamlit data entry and processing options | labelled in `tests/test_api.py` as RM in comments. Tests apply to 5 year data set, cleaning report and validation, and `/process` endpoint|
 | Bidisha | Filtered analysis API endpoints and parameterized cache (`main.py`, `src/storage.py`, `src/cache.py`) | `tests/test_api.py`, `tests/test_storage.py` |
 | Dayeon | Streamlit dashboard | _fill in_ |
