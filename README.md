@@ -62,4 +62,4 @@ GET responses are cached (fakeredis, 90 s TTL). The key contains the endpoint an
 | --- | --- | --- |
 | Rex | Data pipeline: validation, cleaning, `/process` endpoint, streamlit data entry and processing options | labelled in `tests/test_api.py` as RM in comments. Tests apply to 5 year data set, cleaning report and validation, and `/process` endpoint|
 | Bidisha | Filtered analysis API endpoints and parameterized cache (`main.py`, `src/storage.py`, `src/cache.py`) | `tests/test_api.py`, `tests/test_storage.py` |
-| Dayeon | Streamlit dashboard | _fill in_ |
+| Dayeon | Streamlit dashboard: CSV upload, API integration, interactive filters, metrics, and Plotly visualizations | Manual testing of dashboard functionality and API integration |
